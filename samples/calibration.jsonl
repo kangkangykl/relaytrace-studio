@@ -1,0 +1,5 @@
+{"agent":"driver","cached":20,"id":"e1","input":70,"kind":"usage","mode":"request","output":30,"project":"calibration","request_id":"r1","ts":"2026-06-30T15:59:59.000Z"}
+{"agent":"tester","id":"e2","kind":"usage","mode":"request","project":"calibration","request_id":"r2","total":250,"ts":"2026-06-30T16:00:01.000Z"}
+{"agent":"driver","id":"e3","kind":"usage","mode":"request","project":"calibration","request_id":"r1","total":100,"ts":"2026-06-30T16:00:02.000Z"}
+{"agent":"lead","id":"e4","kind":"usage","mode":"summary","project":"calibration","total":350,"ts":"2026-06-30T16:00:03.000Z"}
+{"agent":"tester","id":"e5","kind":"usage","mode":"request","project":"calibration","request_id":"r3","ts":"2026-06-30T16:00:04.000Z"}

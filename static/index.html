@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RelayTrace Studio · 协作指挥中心</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/replay.css">
+  <link rel="stylesheet" href="/static/links.css">
+  <script defer src="/static/icons.js"></script>
+  <script defer src="/static/links.js"></script>
+  <script defer src="/static/replay.js"></script>
+  <script defer src="/static/topology.js"></script>
+  <script defer src="/static/metrics.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+<a class="as-skip" href="#as-main">跳到监控视图</a>
+<header class="as-header">
+  <div class="as-limiter as-row">
+    <div class="as-logo"><svg width="35" height="35" aria-hidden="true" viewBox="0 0 38 38" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke="#58e7db" d="M4 24V10L18 2l15 9v12"/>
+      <path stroke="#6797ff" d="m4 24 14 9 15-9"/>
+      <path stroke="#e1fdff" d="m10 21 8-13 9 14-9-5Z"/><circle cx="18" cy="25" r="2" fill="#58e7db"/>
+    </svg><span>RelayTrace <em>STUDIO</em></span></div>
+    <label class="as-project"><span id="folder"></span><select id="project" aria-label="当前项目"></select></label>
+    <div id="as-live" role="status"></div>
+    <div class="as-actions">
+      <button id="import" class="btn">导入日志</button><button id="export" class="btn">导出</button>
+      <button id="guide" class="btn as-icon" aria-label="使用指南" title="使用指南"></button><button id="sources" class="btn primary">接入项目</button>
+    </div>
+  </div>
+</header>
+<div class="as-limiter" id="as-error" role="alert" hidden></div>
+<main class="as-limiter" id="as-main" tabindex="-1">
+  <div id="as-loading" role="status">正在连接本地事件库…</div>
+  <div id="as-telemetry" hidden></div>
+  <nav id="as-nav" aria-label="监控视图" hidden>
+    <button data-nav="topology">协作拓扑</button>
+    <button data-nav="timeline">任务时间线</button>
+    <button data-nav="usage">Token 用量</button>
+    <button data-nav="reviews">产物与审查</button>
+    <div class="as-context"><span id="as-source"></span><div class="as-clocks"><span id="as-time"></span><span id="as-refresh"></span></div></div>
+  </nav>
+  <section id="panel-topology" hidden>
+    <div class="as-graph-pane as-box">
+      <div class="as-toolbar">
+        <div class="as-group as-switch" aria-label="团队视图">
+          <button id="graph-view" aria-pressed="true">拓扑</button><button id="list-view" aria-pressed="false">看板</button>
+        </div>
+        <label class="as-find"><span id="find-icon"></span><input type="search" id="as-query" placeholder="搜索成员或任务" aria-label="搜索成员或任务"></label>
+        <select id="as-filter" aria-label="按状态筛选"></select>
+        <select id="as-layer" aria-label="关系图层">
+          <option value="all">全部关系</option><option value="parent">组织关系</option><option value="assign">真实派活</option><option value="depends">任务依赖</option><option value="review_request">送审请求</option><option value="review">审查结果</option><option value="handoff">任务转交</option>
+        </select>
+        <button id="add-agent" class="btn small">新增成员</button>
+      </div>
+      <div id="as-canvas" role="region" aria-label="可拖动协作图。焦点位于成员时，方向键移动节点，按回车查看详情。">
+        <div id="as-world"><svg id="as-wires" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg><div id="as-nodes"></div></div>
+        <div id="as-graph-msg" hidden></div>
+        <div id="as-viewport" class="as-group">
+          <button id="zoom-out" title="缩小" aria-label="缩小"></button><output id="as-scale"></output>
+          <button id="zoom-in" title="放大" aria-label="放大"></button><button id="fit" title="适应画布" aria-label="适应画布"></button>
+          <button id="reset-layout" title="还原布局" aria-label="还原布局"></button>
+        </div>
+      </div>
+      <div id="as-roster" hidden></div>
+      <div class="as-key"><span class="as-org">组织</span><span class="as-assign">派活</span><span class="as-dep">依赖</span><span class="as-send-review">送审</span><span class="as-check">审查</span><span class="as-pass">转交</span><small id="as-key-note">拖动节点 · 方向键微调</small></div>
+    </div>
+    <aside id="as-detail" class="as-box" aria-label="成员详情"></aside>
+  </section>
+  <section id="panel-timeline" hidden></section>
+  <section id="panel-usage" hidden></section>
+  <section id="panel-reviews" hidden></section>
+</main>
+<div id="as-transport"></div>
+<dialog id="source-dialog" aria-labelledby="source-title">
+  <div class="as-between"><h2 id="source-title">接入项目</h2><button class="btn as-icon" data-close aria-label="关闭"></button></div>
+  <p>只显示本机主动上报或导入的事件，不能读取 ChatGPT 内部状态或订阅额度。</p>
+  <div id="as-source-actions">
+    <button class="btn" id="sample">载入赛车模拟团队</button>
+    <button class="btn" id="demo">运行本地 SDK 示例</button>
+    <button class="btn" id="start-import">导入 JSON / JSONL / CSV</button>
+    <button class="btn" id="start-manual">手工登记团队</button>
+    <button class="btn" id="reset-sample">重置赛车模拟数据</button>
+  </div><p id="as-source-msg" role="alert" hidden></p>
+</dialog>
+<div id="as-toast" role="status" hidden></div>
+<noscript>请启用浏览器 JavaScript。</noscript>
+</body>
+</html>

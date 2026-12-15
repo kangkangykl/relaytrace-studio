@@ -1,0 +1,2 @@
+# 无需 pip 安装。运行只使用 Python 3.11+ 标准库，SQLite 需支持 JSON 函数。
+# 开发者可选：浏览器回归脚本需要 Playwright 和本机 Chromium。

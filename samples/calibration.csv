@@ -1,0 +1,6 @@
+﻿"id","project","ts","kind","agent","text","name","role","model","parent","task","title","status","depends","to","mode","request_id","stream_id","input","output","cached","total","artifact","version","path","result"
+"e1","calibration","2026-06-30T15:59:59.000Z","usage","driver","","","","","","","","","","","request","r1","","70","30","20","","","","",""
+"e2","calibration","2026-06-30T16:00:01.000Z","usage","tester","","","","","","","","","","","request","r2","","","","","250","","","",""
+"e3","calibration","2026-06-30T16:00:02.000Z","usage","driver","","","","","","","","","","","request","r1","","","","","100","","","",""
+"e4","calibration","2026-06-30T16:00:03.000Z","usage","lead","","","","","","","","","","","summary","","","","","","350","","","",""
+"e5","calibration","2026-06-30T16:00:04.000Z","usage","tester","","","","","","","","","","","request","r3","","","","","","","","",""
