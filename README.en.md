@@ -29,6 +29,22 @@ The design grew out of a real workflow with a coordinator and six worker roles. 
 4. Import `samples/calibration.jsonl` via “导入日志.” Reimporting the same file still yields 350 known tokens and one request with unknown usage. Those are fixture numbers.
 5. Stop with `停止服务.bat` on Windows or run `python -I -B -X utf8 app.py --stop`. If you used `--db` to start, pass the same path to stop.
 
+## Trace a failed review from the graph
+
+Load the racing demo under “接入项目”. In “协作拓扑” (the graph), select “审查结果” (reviews) and click **川岬 → 衡轴**, or Tab to the line and press Enter. Why does the finish gate have two passing reviews?
+
+1. In the evidence panel, find `bay-043` and choose “定位时间线” (locate in timeline). A car landed exactly on the line and lost a lap. The first approval of v1 (`bay-032`) no longer counts.
+2. Choose “返回拓扑” (back to graph), close the evidence panel, and expand 逐影’s task under “等谁处理” (who’s waiting). 逐影 reported a blocker and needs 衡轴 to fix the gate. A dependency alone does not prove that a task is blocked.
+3. Choose “回到实时” (back to live) and reopen the same line to inspect `bay-053`. This independent review applies to v2. A request, a self-check, and independent approval are different events.
+
+After loading the demo, append `?project=racing-lab` to the local dashboard URL to open that project directly. Replay is read-only. Locating a record highlights it within a time-based snapshot, which also includes other events with the same timestamp.
+
+**Optional browser regression test.** Developers need Node.js 22+, Python 3.11+ and Chrome or Edge. Substitute local paths below; the last argument defaults to `python`:
+
+    node tests/edge_browser.cjs "path to browser executable" "existing scratch directory" "path to Python executable"
+
+The test starts its own loopback service, synthetic event database and browser profile. Afterward, remove only the temporary subdirectory printed by the script, not its parent.
+
 ## Give the graph something real to show
 
 - **Organization:** Set `parent` when registering a member. The local `kang.py` reporter takes it explicitly with `--parent`.

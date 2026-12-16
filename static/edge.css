@@ -1,0 +1,26 @@
+/* Hit targets follow the original graph. The line keeps its type color and dash. */
+#as-wires .as-edge-hit {
+  cursor: pointer;
+  pointer-events: stroke;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+#as-wires .as-edge:focus { outline: none; }
+#as-wires :is(.as-edge-hover, .as-edge:focus-visible, .as-edge[aria-pressed="true"]) .as-wire {
+  opacity: 1;
+  stroke-width: 3;
+}
+#as-wires .as-edge-hover .as-edge-hit { stroke: #b6ddff24; }
+#as-wires .as-edge[aria-pressed="true"] .as-edge-hit {
+  stroke: #8fe6ff38;
+  stroke-width: 14;
+}
+#as-wires .as-edge:focus-visible .as-edge-hit { stroke: #d8f4ff75; }
+#as-canvas.moving #as-wires .as-edge-hit { cursor: grabbing; }
+@media (pointer: coarse) {
+  #as-wires .as-edge-hit, #as-wires .as-edge[aria-pressed="true"] .as-edge-hit { stroke-width: 24; }
+}
+@media (forced-colors: active) {
+  #as-wires .as-edge-hit { forced-color-adjust: none; }
+  #as-wires .as-edge:is(:focus-visible,[aria-pressed="true"]) .as-edge-hit { stroke: Highlight; }
+}

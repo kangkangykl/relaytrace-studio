@@ -28,6 +28,17 @@
  const empty=(title,info,ico='info',extra='')=>`<div class="as-empty">${icon(ico,30)}<h2>${esc(title)}</h2><p>${esc(info)}</p>${extra}</div>`;
  let data=null,page='topology',timer,toast,serial=0,pending=false,switching=false,working=false,age='',fingerprint='';
  const sourceDialog=$('#source-dialog');
+ // Resolve the launch hint once; polling always follows this tab's selected project.
+ const hints=new URLSearchParams(location.search).getAll('project');
+ const initialProject=hints.length===1&&/^[A-Za-z0-9._-]{1,96}$/.test(hints[0])&&
+   !['.','..','__proto__','constructor','prototype'].includes(hints[0])?hints[0]:'';
+ function rememberProject(id){
+   // Do not expose ordinary local project names in the address bar without a deep link.
+   if(!hints.length)return;
+   const url=new URL(location.href);
+   if(id)url.searchParams.set('project',id);else url.searchParams.delete('project');
+   if(url.href!==location.href)history.replaceState(history.state,'',url);
+ }
  function notify(text,type=''){
    clearTimeout(toast);const t=$('#as-toast');t.textContent=text;t.hidden=false;t.className=type;toast=setTimeout(()=>{t.hidden=true;},type==='error'?6500:3400);
  }
@@ -79,14 +90,23 @@
    if(!s)return;
    const f=s.freshness;
    const when=$('#as-time'),refresh=$('#as-refresh');
-   when.textContent=(at?'回放位置 '+time(at):'最近进度 '+time(f?.last_report_at))+' · 北京时间';
+   when.textContent=(at?'回放位置 '+time(at):'最后上报 '+time(f?.last_report_at))+' · 北京时间';
    when.title='最近一次任务状态上报：'+time(f?.last_report_at,'full')+'。上报时间不是工作时长。';
-   refresh.textContent=at?'历史快照 · 按回放时刻判断，不追踪当前进度':
+   refresh.textContent=offline()?'本机连接中断 · 仅显示上次快照':at?'历史快照 · 按回放时刻判断，不追踪当前进度':
      (archive()?'历史记录 · 不代表在线':'本机实收 '+(f?.last_sync_at?time(f.last_sync_at):'无记录'))+
      ' · 看板刷新 '+time(now,'clock');
    refresh.title=at?'历史回放不接收实时进度。':'本机最近实收：'+time(f?.last_sync_at,'full')+'；看板最近成功刷新：'+time(now,'full')+'。刷新不代表成员有新进度。';
  }
- const ctx={amount,display,report,reason,offline,archive,esc,icon,fmt,time,dur,status,label,roleIcon,empty,show,notify,api,refresh,seek,getData,reviewResult};
+ // A hidden canvas must not acquire an internal scroll offset when the
+ // evidence drawer returns keyboard focus. Scroll the document, not the SVG.
+ function revealGraphFocus(){
+   const target=document.activeElement;
+   if(!target?.closest('#panel-topology')||!target.getClientRects().length)return;
+   const box=target.getBoundingClientRect();
+   const bottom=Math.min(innerHeight,$('#as-transport').getBoundingClientRect().top);
+   if(box.top<0||box.bottom>bottom)window.scrollBy(0,(box.top+box.bottom-bottom)/2);
+ }
+ const ctx={revealGraphFocus,amount,display,report,reason,offline,archive,esc,icon,fmt,time,dur,status,label,roleIcon,empty,show,notify,api,refresh,seek,getData,reviewResult};
  const graph=window.ASTopology(ctx),metrics=window.ASMetrics(ctx);
  function renderHeader(){
    const {project,projects,at,sdk,snapshot:s}=data;
@@ -97,7 +117,8 @@
    select.value=project||'';select.disabled=!projects.length;
    const live=$('#as-live');
    live.className=offline()?'offline':at||archive()?'history':'';
-   live.textContent=offline()?'连接中断':at?'历史快照':archive()?'跟随最新 · 历史记录':sdk?.running&&sdk.project===project?'本地任务运行中':project?'跟随最新':'本机连接';
+   live.textContent=offline()?'连接中断':at?'历史快照':archive()?'导入或模拟记录':
+     sdk?.running&&sdk.project===project?'本地示例运行中':project?'跟随最新':'本机连接';
    live.title='刷新只表示本机服务可访问。超过 5 分钟未续报的执行中任务，状态标记为未知。';
    document.body.classList.toggle('as-still',!!at||archive()||offline());
    if(sdk?.error&&sdk.project===project&&!at)notify('本机示例未完成：'+sdk.error,'error');
@@ -129,6 +150,37 @@
    $('#as-source').className=current?.sources?.includes('sample')?'sample':'';
    clocks();
  }
+ // A timestamp is an inclusive snapshot, not a unique row. Keep the event ID
+ // separate so that several handoffs in one millisecond remain distinguishable.
+ async function seekEvidence(at,id){
+   if(!data?.snapshot||switching)return;
+   const stamp=Date.parse(at);
+   const entry=data.events.find(e=>e.project===data.project&&e.id===id&&Date.parse(e.ts)===stamp);
+   if(!entry||stamp>Date.parse(data.at||data.now)){
+     notify('当前快照没有这条记录。','error');return;
+   }
+   timeline.pauseForEvidence();
+   const project=data.project,n=serial+1;
+   try{
+     await seek(entry.ts);
+     if(n!==serial||project!==data?.project||Date.parse(data?.at)!==stamp)return;
+     show('timeline');
+     if(!timeline.locate(id))notify('已定位快照，未找到对应事件。','error');
+   }catch(e){if(n===serial)notify(e.message,'error');}
+ }
+ function selectAgent(id){
+   if(!data?.snapshot?.agents.some(a=>a.id===id))return;
+   document.dispatchEvent(new CustomEvent('as:edge-clear'));
+   render(id);
+   const detail=$('#as-detail');
+   detail.focus({preventScroll:true});
+   if(innerWidth<=930)detail.scrollIntoView({block:'start'});
+ }
+ function renderRail(){
+   window.ASEdgeInspector?.render(data);
+   window.RelayWaiting?.render({snapshot:data,root:$('#waiting-panel'),seek:seekEvidence,select:selectAgent,
+     display,offline,archive,label,report,time,reason});
+ }
  function render(agentId){
    renderHeader();
    for(const el of $$('main>section'))el.hidden=!data.snapshot||el.id!=='panel-'+page;
@@ -140,6 +192,7 @@
      if(page==='usage')metrics.usage(data);
      if(page==='reviews')metrics.reviews(data,agentId);
    }
+   renderRail();
    timeline.render(data);
  }
  function show(name,id){
@@ -159,7 +212,7 @@
      '保留上次快照，当前状态未知。看板最后成功刷新：'+time(data.now,'full')+
      (f?.last_sync_at?' · 最后成功同步至本机：'+time(f.last_sync_at,'full'):' · 本机无同步回执');
    el.hidden=false;el.innerHTML=esc(e.message)+' '+esc(note)+'<button class="as-link">重新连接</button>';
-   el.querySelector('button').onclick=()=>request(data?.project,data?.at,'retry').catch(error);
+   el.querySelector('button').onclick=()=>request(data?data.project:initialProject,data?.at,'retry').catch(error);
    if(!data)$('#as-loading').hidden=true;
  }
  function queue(){
@@ -167,7 +220,7 @@
    if(data?.at)return;
    timer=setTimeout(async()=>{
      if(!pending&&!switching&&!document.hidden&&!data?.at&&!working&&!graph.dragging()&&!document.querySelector('dialog[open]')){
-       try{await request(data?.project,null,'poll');}catch(e){error(e);}
+       try{await request(data?data.project:initialProject,null,'poll');}catch(e){error(e);}
      }else queue();
    },data?.sdk?.running?800:(!data?.project||data.project.startsWith('kz-')&&data.events.length<=600)?1200:4000);
  }
@@ -181,7 +234,7 @@
        if(n!==serial)return data;
        if(e.status!==404||!project)throw e;
        state=await api('/api/state');at=null;mode='refresh';
-       if(n===serial)notify('原项目已移除，已切回可用的本机数据。');
+       if(n===serial)notify('未找到指定项目，已切回本机可用数据。');
      }
      if(n!==serial)return data;
      const prior=data?.project;
@@ -194,7 +247,11 @@
      const recovery=disconnected;
      disconnected=false;$('#as-error').hidden=true;$('#as-error').replaceChildren();
      if(mode!=='poll'||changed!==fingerprint||recovery||graph.dragging()){
-       if(state.project!==prior||!state.snapshot)page='topology';
+       if(state.project!==prior||!state.snapshot){
+         page='topology';
+         rememberProject(state.project);
+         if(prior)document.dispatchEvent(new CustomEvent('as:edge-clear'));
+       }
        render();
        fingerprint=graph.dragging()?'':changed;
      }else clocks();
@@ -251,6 +308,9 @@
    $('#start-manual').onclick=$('#add-agent').onclick=()=>launch('addAgent');
    $('#export').onclick=()=>launch('exportFile');
    timeline.mount(ctx);links?.mount(ctx);
+   document.addEventListener('as:edge-clear',e=>{if(e.detail?.restoreFocus)revealGraphFocus();});
+   window.ASEdgeInspector?.init({root:$('#edgeInspector'),seek:seekEvidence});
+   if(!window.ASEdgeInspector||!window.RelayWaiting)notify('侧栏模块未完整加载，请刷新或检查本地目录。','error');
  }
  // A suspended tab may have crossed the reporting window while hidden.
  document.addEventListener('visibilitychange',()=>{
@@ -258,5 +318,7 @@
      request(data.project,null,'poll').catch(error);
    }
  });
- attach();refresh().catch(error);
+ attach();
+ if(hints.length&&!initialProject)notify('项目标识无效，已改用本机项目。');
+ refresh(initialProject).catch(error);
 })();

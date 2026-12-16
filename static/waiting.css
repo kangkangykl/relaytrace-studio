@@ -1,0 +1,48 @@
+/* Compact, scope-local inbox above the member inspector. */
+#waiting-panel {
+  min-width:0; flex:none; color:var(--ink); background:var(--panel);
+  border:1px solid var(--line); border-radius:13px; overflow:hidden;
+  font-size:13px; line-height:1.5; overflow-wrap:anywhere;
+}
+#waiting-panel:empty {display:none}
+.rtw-heading,.rtw-top,.rtw-by,.rtw-pager {
+  display:flex; justify-content:space-between; align-items:center; gap:6px;
+}
+.rtw-heading {padding:11px 14px; flex-wrap:wrap}
+.rtw-heading h2 {font-size:15px}
+.rtw-heading span,.rtw-by,.rtw-pager {color:var(--muted);font-size:12px}
+.rtw-warn {color:var(--amber)}
+.rtw-heading .rtw-danger,.rtw-danger {color:var(--red)}
+.rtw-info {color:var(--blue)}
+.rtw-list {position:relative;max-height:clamp(142px,22dvh,254px);overflow:auto;scrollbar-gutter:stable}
+.rtw-item,.rtw-pager {border-top:1px solid var(--line)}
+.rtw-toggle {position:relative;padding:9px 14px;width:100%;display:block;text-align:left}
+.rtw-toggle:hover,.rtw-toggle[aria-expanded=true] {background:#182a3f}
+.rtw-toggle:focus-visible {outline-offset:-3px}
+.rtw-top {min-width:0;font-size:12px}
+.rtw-top::after {
+  content:"";width:6px;height:6px;flex:none;margin:-3px 2px 0 4px;
+  transform:rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;
+}
+.rtw-toggle[aria-expanded=true] .rtw-top::after {margin-top:3px;transform:rotate(225deg)}
+.rtw-people {flex:1;color:var(--accent);min-width:0}
+.rtw-title,.rtw-cause {display:block;margin-top:3px}
+.rtw-title {font-weight:600}
+.rtw-cause {font-size:12px;color:#b3c5da;white-space:pre-wrap}
+.rtw-toggle[aria-expanded=false] :is(.rtw-people,.rtw-cause,.rtw-title) {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.rtw-body {padding:0 14px 11px;background:#182a3f}
+.rtw-by {flex-wrap:wrap;justify-content:flex-start}
+.rtw-action {
+  color:var(--accent);border-radius:4px;min-height:26px;
+  text-align:left;max-width:100%;overflow-wrap:anywhere;
+}
+.rtw-action:not(:disabled):hover {color:#b2fff7;text-decoration:underline}
+.rtw-by [data-wait-focus$=".e"] {margin-left:auto;color:var(--blue)}
+.rtw-dep {margin-top:6px;border-left:2px solid #436782;padding-left:9px}
+.rtw-pager {padding:3px 14px}
+@media(max-width:850px) {
+  .rtw-list {max-height:42dvh}
+  .rtw-action {min-height:34px}
+}

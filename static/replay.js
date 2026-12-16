@@ -14,7 +14,7 @@
   let project=null, events=[], times=[], live=true, start=0, end=0, cursor=0, speed=1;
   let playing=false, base=0, since=0, timer=0, sliderTimer=0, preview=null;
   let fetching=false, pending=null, page=0, filter='', inspector=null;
-  let visibleData=null;
+  let visibleData=null, anchor=null;
   const icon=(name,size=17)=>app.icon(name,size);
   const button=(id,label,svg,extra='')=>'<button type="button" id="ast-'+id+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" class="ast-btn '+extra+'">'+(svg?icon(svg):'')+(extra.includes('ast-icon')?'':esc(label))+'</button>';
   const symbol=(name)=>name?'<span class="ast-led '+esc(name)+'"></span>':'';
@@ -133,12 +133,12 @@
     base=preview??(live||cursor>=end?start:cursor);
     preview=null;
     since=performance.now();
-    playing=true;page=0;inspector=null;
+    playing=true;page=0;inspector=null;anchor=null;
     if($('when'))delete $('when').dataset.dirty;
     paintTransport();newFrame();
   }
-  function go(t) {
-    stop();page=0;
+  function go(t,id=null) {
+    stop();page=0;anchor=id;
     preview=null;
     if($('when'))delete $('when').dataset.dirty;
     paintTransport();
@@ -156,7 +156,7 @@
     working:'执行中',running:'执行中',testing:'测试中',review:'审查中',reviewing:'审查中',
     completed:'已完成',done:'已完成',failed:'失败',rework:'返工',fixing:'修复中',paused:'暂停'
   };
-  const kinds={handoff:'任务转交',agent:'注册角色',register:'注册角色',assign:'分配任务',start:'开始任务',wait:'等待依赖',
+  const kinds={handoff:'任务转交',agent:'注册角色',register:'注册角色',assign:'派活',review_request:'送审请求',start:'开始任务',wait:'等待依赖',
     task:'任务进展',progress:'进度更新',message:'工作记录',activity:'工作记录',usage:'用量记录',
     token:'用量记录',artifact:'提交产物',review:'审查意见',test:'测试结果',fix:'修复记录',finish:'完成任务',
     complete:'完成任务',dependency:'任务依赖',status:'状态变化',note:'工作记录',error:'异常记录'};
@@ -170,17 +170,29 @@
   const badge=s=>'<span class="ast-badge ast-'+tone(s)+'">'+esc(statusName[s]||s||'未记录')+'</span>';
   const shortLabel=(s,len=55)=>{s=String(s??'').replace(/\s+/g,' ').trim();return s.length>len?s.slice(0,len-1)+'…':s;};
   const ell=s=>'<span class="ast-ell" title="'+esc(s)+'">'+esc(s)+'</span>';
-  function formatEvent(e,tasks,agents) {
+  function reviewLabel(e,r){
+    const verdict=e.result==='pass'?'通过':'未通过';
+    if(!r?.current)return '上报'+verdict+' · 未生效或已失效';
+    if(!r.independent)return '自检'+verdict;
+    if(e.result==='fail')return '独立复核未通过';
+    return r.valid?'独立通过':'上报通过 · 不计入验收';
+  }
+  function formatEvent(e,tasks,agents,reviews) {
     const prefix=agents.get(e.agent)?.name || e.agent || '未署名';
     const task=tasks.get(e.task)?.title || e.title || e.task || '';
     const text=e.text || e.message || e.path || (e.status?statusName[e.status]||e.status:'') || task || e.name || e.id;
-    const brief=e.result?((e.result==='pass'?'通过':e.result==='fail'?'未通过':e.result)+' · '+text):text;
+    const verdict=e.kind==='review'?reviewLabel(e,reviews.get(e.id)):
+      e.result==='pass'?'通过':e.result==='fail'?'未通过':e.result;
+    const recipient=e.to?'→ '+(agents.get(e.to)?.name||e.to):'';
+    const revision=e.artifact&&e.version?e.artifact+' · '+e.version:'';
+    const brief=[verdict,recipient,revision,text].filter(Boolean).join(' · ');
     return {prefix,task,brief};
   }
   function makePanel() {
     host.innerHTML='<div id="ast-work"><div class="ast-header"><div><h2>时间轴回放</h2><span id="ast-summary"></span></div>'+
       '<div class="ast-locate"><label for="ast-when">北京时间</label><input type="datetime-local" id="ast-when" step="0.001">'+
       button('jump','定位','clock')+'</div></div>'+
+      '<div id="ast-proof" hidden><div id="ast-proof-info" role="status"></div>'+button('to-map','返回拓扑','graph')+'</div>'+
       '<div class="ast-pane"><section class="ast-box"><div class="ast-top"><h3>并行任务</h3>'+
       '<div class="ast-legend">'+[['run','执行'],['wait','等待'],['check','审查'],['problem','异常 / 返工'],['ok','完成']].map(([c,v])=>'<span>'+symbol('ast-'+c)+v+'</span>').join('')+'</div></div>'+
       '<div id="ast-chart" aria-label="任务甘特图"></div><div id="ast-detail"></div></section>'+
@@ -188,11 +200,18 @@
       '<select id="ast-filter" aria-label="按角色筛选"><option value="">全部角色</option></select></div>'+
       '<div id="ast-feed"></div><div class="ast-pager">'+button('older','更早','left')+'<span id="ast-page"></span>'+button('newer','更新','right')+'</div></section></div></div>';
     on('jump',jump);
+    on('to-map',()=>{
+      app.show('topology');
+      const target=document.querySelector('#as-wires [aria-pressed="true"],#as-wires [aria-selected="true"]')||
+        document.querySelector('[data-nav="topology"]');
+      target?.focus({preventScroll:true});
+      app.revealGraphFocus();
+    });
     $('when').oninput=e=>{e.target.dataset.dirty='1';stop();paintTransport();};
     $('when').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();jump();}};
-    $('filter').onchange=e=>{filter=e.target.value;page=0;draw();};
-    on('older',()=>{stop();page++;draw();paintTransport();});
-    on('newer',()=>{stop();page=Math.max(0,page-1);draw();paintTransport();});
+    $('filter').onchange=e=>{filter=e.target.value;page=0;anchor=null;draw();};
+    on('older',()=>{stop();page++;anchor=null;draw();paintTransport();});
+    on('newer',()=>{stop();anchor=null;page=Math.max(0,page-1);draw();paintTransport();});
     $('chart').onclick=e=>{
       const row=e.target.closest('[data-ast-task]');
       if(row){inspector=row.dataset.astTask;draw();return;}
@@ -208,7 +227,7 @@
       const node=e.target.closest('[data-ast-event]');
       if(!node)return;
       inspector=node.dataset.owner || null;
-      go(Number(node.dataset.time));
+      go(Number(node.dataset.time),node.dataset.astEvent);
     };
     $('detail').onclick=e=>{
       const n=e.target.closest('[data-ast-task]');
@@ -220,6 +239,7 @@
     const data=visibleData, snapshot=data.snapshot||{};
     const tasks=new Map((snapshot.tasks||[]).map(t=>[t.id,t]));
     const agents=new Map((snapshot.agents||[]).map(a=>[a.id,a]));
+    const reviews=new Map((snapshot.reviews||[]).map(r=>[r.id,r]));
     const stats=snapshot.progress || {};
     const amount=nearest(cursor,true);
     $('summary').textContent=(!live?'只读快照':app.offline()?'离线快照':app.archive()?'历史记录':'跟随上报')+' · 完成 '+(stats.completed||0)+' / '+(stats.total||0)+' 项任务 · 独立复核通过 '+(stats.verified||0)+' 项';
@@ -261,7 +281,7 @@
       }
       for(const e of (points.get(task.id)||[]).slice(-40)) {
         const when=ms(e.ts);
-        const kind=e.kind==='review'?(e.result==='pass'?'审查记录 · 通过':'审查记录 · 未通过'):
+        const kind=e.kind==='review'?reviewLabel(e,reviews.get(e.id)):
           e.kind==='handoff'?'任务转交至 '+(agents.get(e.to)?.name||e.to):statusName[e.status];
         const hue=e.kind==='review'?'check':e.kind==='handoff'?'wait':e.status==='completed'?'ok':'problem';
         const desc=kind+' · '+(agents.get(e.agent)?.name||e.agent)+' · '+milli(when,true);
@@ -290,17 +310,47 @@
     $('filter').value=filter;
     const records=events.slice(0,amount).filter(e=>!filter||e.agent===filter).reverse();
     const size=7, max=Math.max(1,Math.ceil(records.length/size));page=Math.min(max-1,page);
+    const index=anchor?records.findIndex(e=>e.id===anchor):-1;
+    const linked=index>=0?records[index]:null;
+    if(linked){
+      page=Math.floor(index/size);
+      const at=ms(linked.ts),same=nearest(at,true)-nearest(at);
+      $('proof-info').textContent='已定位 '+linked.id+' · '+milli(at,true)+
+        (same>1?' · 同一毫秒含 '+same+' 条事件，快照包含该时刻全部记录。':'');
+    }
+    $('proof').hidden=!linked;
     $('count').textContent=String(records.length);
     $('page').textContent=(page+1)+' / '+max;
     $('older').disabled=page+1>=max;$('newer').disabled=page===0;
     $('feed').innerHTML=records.slice(page*size,(page+1)*size).map(e=>{
-      const {prefix,task,brief}=formatEvent(e,tasks,agents);
+      const {prefix,task,brief}=formatEvent(e,tasks,agents,reviews);
       const t=ms(e.ts), hint=[milli(t,true),prefix,task,shortLabel(brief,260)].filter(Boolean).join(' · ');
-      return '<button type="button" class="ast-event" data-ast-event="'+esc(e.id)+'" data-owner="'+esc(e.task)+'" data-time="'+t+'" title="'+esc(hint)+'">'+
+      return '<button type="button" class="ast-event" '+(e===linked?'aria-current="true" ':'')+'data-ast-event="'+esc(e.id)+'" data-owner="'+esc(e.task)+'" data-time="'+t+'" title="'+esc(hint)+'">'+
         '<span><time>'+milli(t)+'</time><b>'+esc(kinds[e.kind]||e.kind)+'</b>'+ell(prefix)+'</span>'+ell(shortLabel(brief,100))+'</button>';
     }).join('')||'<div class="ast-no">截至此刻暂无匹配事件。</div>';
   }
 
+  // A direct jump supersedes autoplay, a queued scrub and any stale filter.
+  function pauseForEvidence(){
+    stop();pending=null;preview=null;
+    if($('when'))delete $('when').dataset.dirty;
+    paintTransport();
+  }
+  function locate(id){
+    if(!visibleData||host.hidden||live)return false;
+    const row=events.slice(0,nearest(cursor,true)).find(e=>e.id===id&&ms(e.ts)===cursor);
+    if(!row)return false;
+    const artifact=visibleData.snapshot?.artifacts?.find(a=>a.id===row.artifact);
+    inspector=row.task||artifact?.task||null;
+    filter='';anchor=id;page=0;
+    draw();
+    const button=$('feed').querySelector('[aria-current="true"]');
+    if(button){
+      button.focus({preventScroll:true});
+      button.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    return !!button;
+  }
   function mount(options){
     app=options;
     host=document.getElementById('panel-timeline');
@@ -312,7 +362,7 @@
     const old=project;
     visibleData=data;project=pid(data);
     if(old!==project) {
-      stop();pending=null;filter='';inspector=null;page=0;preview=null;
+      stop();pending=null;filter='';inspector=null;anchor=null;page=0;preview=null;
       if($('when'))delete $('when').dataset.dirty;
     }
     const wasEmpty=!times.length;
@@ -326,6 +376,7 @@
     }
     live=!Number.isFinite(ms(data.at));
     cursor=live?end:between(ms(data.at));
+    if(live||(anchor&&!events.some(e=>e.id===anchor&&ms(e.ts)===cursor)))anchor=null;
     if(!host.hidden) {
       if(!$('work'))makePanel();
       draw();
@@ -339,7 +390,7 @@
     const step=(n,t,s)=>'<li><b>'+n+'</b><div><strong>'+esc(t)+'</strong><p>'+esc(s)+'</p></div></li>';
     d.innerHTML='<div class="ast-top"><h2 id="ast-guide-title">三分钟看懂一次协作</h2>'+button('close','关闭','close','ast-icon')+'</div><ol>'+
       step('01','选一条数据来源','在「接入项目」加载赛车模拟团队，或运行本地 SDK 示例。前者是虚构日志，后者实际执行本机脚本、生成小报告并核对数字。')+
-      step('02','把指针拖到一次返工之前','打开「任务时间线」，拖动底部时间轴或输入北京时间。点任务可看依赖，点事件可还原当时状态。调整倍速，暂停后再跨视图查看。')+
+      step('02','从连线追到具体事件','在「协作拓扑」点线查证据、看等谁处理。定位事件后在时间线查看高亮记录；同一毫秒的记录共用一帧。返回拓扑仍是当时快照，点底部「回到实时」恢复跟随。')+
       step('03','检查交付，不只看“完成”','在「产物与审查」核对当前版本的独立复核。旧版本通过、自检或缺记录都不等于通过。用量只认日志中的已知数字，缺失不当作零。')+
       '</ol><p class="ast-caption">执行中只表示 5 分钟内有状态上报。超过时限显示未知，不代表已停工；状态跨度不等于实际工时。回放只读，不重跑任务。停止在最后一帧仍是历史状态，请点「回到实时」接收新事件。</p>'+
       '<div class="ast-guide-foot">'+button('okay','知道了','check')+'</div>';
@@ -347,6 +398,6 @@
     on('close',()=>d.close());on('okay',()=>d.close());
     d.onclose=()=>{d.remove();guideDialog=null;};d.showModal();
   }
-  window.ASTimeline={mount,render,guide,leave(){}};
+  window.ASTimeline={mount,render,guide,pauseForEvidence,locate,leave(){}};
 })();
 

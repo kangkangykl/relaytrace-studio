@@ -6,11 +6,17 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/replay.css">
   <link rel="stylesheet" href="/static/links.css">
+  <link rel="stylesheet" href="/static/edge.css">
+  <link rel="stylesheet" href="/static/edge-inspector.css">
+  <link rel="stylesheet" href="/static/waiting.css">
+  <link rel="stylesheet" href="/static/integration.css">
   <script defer src="/static/icons.js"></script>
   <script defer src="/static/links.js"></script>
   <script defer src="/static/replay.js"></script>
   <script defer src="/static/topology.js"></script>
   <script defer src="/static/metrics.js"></script>
+  <script defer src="/static/edge-inspector.js"></script>
+  <script defer src="/static/waiting.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -54,8 +60,8 @@
         </select>
         <button id="add-agent" class="btn small">新增成员</button>
       </div>
-      <div id="as-canvas" role="region" aria-label="可拖动协作图。焦点位于成员时，方向键移动节点，按回车查看详情。">
-        <div id="as-world"><svg id="as-wires" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg><div id="as-nodes"></div></div>
+      <div id="as-canvas" role="region" aria-label="可拖动协作图。点击连线或聚焦连线后按回车查看证据。聚焦成员时，用方向键移动，按回车查看详情。">
+        <div id="as-world"><svg id="as-wires" aria-label="协作关系" xmlns="http://www.w3.org/2000/svg"></svg><div id="as-nodes"></div></div>
         <div id="as-graph-msg" hidden></div>
         <div id="as-viewport" class="as-group">
           <button id="zoom-out" title="缩小" aria-label="缩小"></button><output id="as-scale"></output>
@@ -64,9 +70,13 @@
         </div>
       </div>
       <div id="as-roster" hidden></div>
-      <div class="as-key"><span class="as-org">组织</span><span class="as-assign">派活</span><span class="as-dep">依赖</span><span class="as-send-review">送审</span><span class="as-check">审查</span><span class="as-pass">转交</span><small id="as-key-note">拖动节点 · 方向键微调</small></div>
+      <div class="as-key"><span class="as-org">组织</span><span class="as-assign">派活</span><span class="as-dep">依赖</span><span class="as-send-review">送审</span><span class="as-check">审查</span><span class="as-pass">转交</span><small id="as-key-note">点线查证据 · 拖动节点</small></div>
     </div>
-    <aside id="as-detail" class="as-box" aria-label="成员详情"></aside>
+    <div id="as-rail">
+      <section id="edgeInspector" class="as-box" aria-label="关系证据" hidden></section>
+      <section id="waiting-panel" aria-label="等谁处理"></section>
+      <aside id="as-detail" class="as-box" aria-label="成员详情" tabindex="-1"></aside>
+    </div>
   </section>
   <section id="panel-timeline" hidden></section>
   <section id="panel-usage" hidden></section>

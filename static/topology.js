@@ -44,8 +44,10 @@ window.ASTopology=ctx=>{
    world.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';
    $('#as-scale').textContent=Math.round(scale*100)+'%';
  }
+ let fittedWidth=0,fittedHeight=0;
  function fit(){
    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height||!positions.size){fitPending=true;return;}
+   fittedWidth=rect.width;fittedHeight=rect.height;
    const pts=[...positions.values()],xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
    const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)+W-x,h=Math.max(...ys)+H-y;
    const margin=rect.width<540?12:24;
@@ -56,35 +58,76 @@ window.ASTopology=ctx=>{
  function zoom(factor,ox=canvas.clientWidth/2,oy=canvas.clientHeight/2){
    const old=scale;scale=Math.max(.25,Math.min(2.4,scale*factor));tx=ox-(ox-tx)*scale/old;ty=oy-(oy-ty)*scale/old;transform();
  }
+ // Only the projected snapshot is authoritative. Keep every accepted event behind each
+ // grouped line; a current owner/status is not the event that caused a dependency.
+ let selectedEdge='',edgeMap=new Map();
+ wires.removeAttribute('aria-hidden');
+ wires.setAttribute('role','group');
+ wires.setAttribute('aria-label','协作关系，按回车或空格查看证据');
  function buildLinks(){
    const all=[],key=new Map(),jobs=new Map(snapshot.tasks.map(t=>[t.id,t]));
-   function add(type,a,b,hint='') {
+   function add(type,a,b,hint='',relation=null) {
      if(!Object.hasOwn(pathLabel,type)||!memberMap.has(a)||!memberMap.has(b)||a===b)return;
      const tag=JSON.stringify([type,a,b]);
-     if(key.has(tag)){if(hint)key.get(tag).hints.add(hint);return;}
-     const link={type,a,b,hints:new Set(hint?[hint]:[])};
-     key.set(tag,link);all.push(link);
+     if(!key.has(tag)){
+       const link={key:tag,type,a,b,hints:new Set(),relations:[]};
+       key.set(tag,link);all.push(link);
+     }
+     const link=key.get(tag);
+     if(hint)link.hints.add(hint);
+     if(relation)link.relations.push(relation);
    }
    for(const a of members)add('parent',a.parent,a.id);
    for(const t of snapshot.tasks)for(const dep of t.depends||[]){
      const before=jobs.get(dep);
      if(before)add('depends',before.agent,t.agent,before.title+' → '+t.title);
    }
-   for(const r of snapshot.reviews)add('review',r.agent,r.author,r.artifact+' · '+r.version+' · '+(r.result==='pass'?'报告通过':'报告未通过'));
+   for(const r of snapshot.reviews){
+     const hint=r.artifact+' · '+r.version+' · '+(r.valid?'独立通过':(r.reason||'审查记录'));
+     add('review',r.agent,r.author,hint,{type:'review',sender:r.agent,receiver:r.author,
+       id:r.id,ts:r.ts,artifact:r.artifact,version:r.version,task:r.task});
+   }
    for(const e of snapshot.relations||[]){
      const hint=e.type==='review_request'?e.artifact+' · '+e.version:jobs.get(e.task)?.title||e.task;
-     add(e.type,e.sender,e.receiver,hint);
+     add(e.type,e.sender,e.receiver,hint,e);
+   }
+   for(const l of all){
+     // Keep opposite relations of one type separately selectable on the same pair.
+     l.shift=key.has(JSON.stringify([l.type,l.b,l.a]))?(l.a<l.b?-2.5:2.5):0;
    }
    return all;
+ }
+ // In the six-seat ring the centre is the gauge; with seven it is a real
+ // member. Route across open gaps between the existing cards, never move them.
+ function crossGap(x,xx,y,k){
+   const blocks=[];
+   const left=Math.min(x,xx)+18,right=Math.max(x,xx)-18;
+   for(const [px,py] of positions.values())if(px>left&&px+W<right)blocks.push([py,py+H]);
+   if(members.length===6)blocks.push([131,253]);
+   blocks.sort((a,b)=>a[0]-b[0]);
+   let best=Infinity,chosen=null;
+   for(let i=1;i<blocks.length;i++){
+     const lo=blocks[i-1][1],hi=blocks[i][0],mid=(lo+hi)/2,distance=Math.abs(mid-y);
+     if(hi-lo<16||distance>=best)continue;
+     best=distance;
+     chosen=mid+(k-4)*Math.min(.5,(hi-lo-7)/44);
+   }
+   return chosen;
  }
  // 端点从卡片边缘起算，避免连线箭头埋在卡片下。中央纵线绕开进度盘。
  function path(l){
    let [x,y]=positions.get(l.a),[xx,yy]=positions.get(l.b);
-   const dx=xx-x,dy=yy-y,k={parent:0,assign:15,depends:7,review_request:-15,review:-7,handoff:23}[l.type];
+   const dx=xx-x,dy=yy-y,k={parent:0,assign:15,depends:7,review_request:-15,review:-7,handoff:23}[l.type]+l.shift;
    x+=W/2;y+=H/2;xx+=W/2;yy+=H/2;
    if(Math.abs(dx)>Math.abs(dy)*1.2){
      const d=Math.sign(dx);x+=d*W/2;xx-=d*(W/2+6);y+=k;yy+=k;
      const h=Math.max(32,Math.abs(xx-x)*.51);
+     if((members.length===6||members.length===7)&&Math.abs(dx)>500){
+       const channel=crossGap(x,xx,y-k,k);
+       if(channel!==null){
+         return `M${x} ${y} C${x+d*34} ${y},${x+d*35} ${channel},${x+d*69} ${channel} H${xx-d*69} C${xx-d*35} ${channel},${xx-d*34} ${yy},${xx} ${yy}`;
+       }
+     }
      if(Math.abs(dy)<30&&Math.abs(dx)>500){
        const swing=(y<180?119:265)+k-y;
        return `M${x} ${y} C${x+d*82} ${y},${x+d*72} ${y+swing},${(x+xx)/2} ${y+swing} S${xx-d*85} ${yy},${xx} ${yy}`;
@@ -93,14 +136,59 @@ window.ASTopology=ctx=>{
    }
    const d=Math.sign(dy)||1;y+=d*H/2;yy-=d*(H/2+6);x+=k;xx+=k;
    if(Math.abs(dx)<60&&Math.abs(dy)>225&&x>290&&x<530){
+     if(members.length===6||members.length===7){
+       const lane=x-k+(l.type==='review'||l.type==='review_request'?154:-154)+k*.8;
+       return `M${x} ${y} C${x} ${y+d*13},${lane} ${y+d*7},${lane} ${y+d*24} V${yy-d*24} C${lane} ${yy-d*7},${xx} ${yy-d*13},${xx} ${yy}`;
+     }
      const bend=(l.type==='review'||l.type==='review_request'?154:-154)+k;
      return `M${x} ${y} C${x} ${y+d*32},${x+bend} ${y},${x+bend} ${(y+yy)/2} S${xx} ${yy-d*32},${xx} ${yy}`;
    }
    const h=Math.max(26,Math.abs(yy-y)*.46);
    return `M${x} ${y} C${x} ${y+d*h},${xx} ${yy-d*h},${xx} ${yy}`;
  }
+ function edgeEvent(detail){
+   document.dispatchEvent(new CustomEvent('as:edge-select',{detail}));
+ }
+ function markEdge(key){
+   selectedEdge=key;
+   for(const el of wires.querySelectorAll('.as-edge[role="button"]')){
+     el.setAttribute('aria-pressed',String(el.dataset.edgeKey===key));
+   }
+ }
+ function clearEdge(){
+   if(!selectedEdge)return;
+   markEdge('');edgeEvent(null);
+ }
+ function edgeFocus(key){
+   for(const el of wires.querySelectorAll('.as-edge[role="button"]')){
+     if(el.dataset.edgeKey===key){el.focus({preventScroll:true});return true;}
+   }
+   return false;
+ }
+ document.addEventListener('as:edge-clear',e=>{
+   const {key=selectedEdge,restoreFocus=false}=e.detail||{};
+   if(key&&selectedEdge&&key!==selectedEdge)return;
+   markEdge('');
+   if(restoreFocus&&!root.hidden){
+     if(!key||!edgeFocus(key))$('#graph-view').focus({preventScroll:true});
+     // On a narrow screen the inspector is below the graph. Restore the
+     // viewport as well as DOM focus, without resetting canvas pan or zoom.
+     const box=canvas.getBoundingClientRect(),bottom=innerHeight-$('#as-transport').offsetHeight;
+     if(!canvas.hidden&&(box.top<0||box.bottom>bottom))canvas.scrollIntoView({block:'center'});
+   }
+ });
+ function chooseEdge(key){
+   const link=edgeMap.get(key);
+   if(!link||roster||root.hidden||project!==getData().project)return;
+   const {type,a:sender,b:receiver}=link,relations=link.relations.map(r=>({...r}));
+   const ids=relations.map(r=>r.id).filter(Boolean);
+   markEdge(key);edgeFocus(key);
+   edgeEvent({key,project,type,sender,receiver,ids,relations});
+ }
  function draw(){
    const layer=$('#as-layer').value;
+   const focus=wires.contains(document.activeElement)?document.activeElement.dataset.edgeKey:null;
+   edgeMap=new Map();
    let html='<defs>'+Object.entries(colors).map(([type,c])=>`<marker id="tip-${type}" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="6" refY="4"><path d="M0 0L8 4 0 8 2 4Z" fill="${c}"/></marker>`).join('')+'</defs>';
    const many=links.length>45;
    for (const l of links){
@@ -110,10 +198,21 @@ window.ASTopology=ctx=>{
      const run=!getData().at&&!ctx.offline()&&[l.a,l.b].some(id=>display(memberMap.get(id))==='running');
      const hints=[...l.hints];
      const desc=pathLabel[l.type]+'：'+memberMap.get(l.a).name+' → '+memberMap.get(l.b).name+(hints.length?' · '+hints.slice(0,4).join('；')+(hints.length>4?'…':''):'');
-     html+=`<path class="as-wire ${l.type}${active&&run?' moving':''}" d="${path(l)}" data-from="${esc(l.a)}" data-to="${esc(l.b)}" fill="none" stroke="${colors[l.type]}" stroke-width="${active?2:1.5}" marker-end="url(#tip-${l.type})" opacity="${visible?(active?.97:.51):.09}"><title>${esc(desc)}</title></path>`;
+     const d=path(l),enabled=visible&&!roster;
+     if(enabled)edgeMap.set(l.key,l);
+     const label=pathLabel[l.type]+'：'+memberMap.get(l.a).name+' 到 '+memberMap.get(l.b).name+
+       (l.relations.length?'，'+l.relations.length+' 条记录':'')+'，查看证据';
+     const access=enabled?`role="button" tabindex="0" aria-pressed="${selectedEdge===l.key}" aria-label="${esc(label)}"`:'aria-hidden="true"';
+     html+=`<g class="as-edge" data-edge-key="${esc(l.key)}" data-type="${l.type}" data-from="${esc(l.a)}" data-to="${esc(l.b)}" ${access}>
+       <title>${esc(desc)}</title>
+       ${enabled?`<path class="as-edge-hit" d="${d}" fill="none" stroke="transparent" stroke-width="16" pointer-events="stroke"/>`:''}
+       <path class="as-wire ${l.type}${active&&run?' moving':''}" d="${d}" data-from="${esc(l.a)}" data-to="${esc(l.b)}" fill="none" stroke="${colors[l.type]}" stroke-width="${active?2:1.5}" marker-end="url(#tip-${l.type})" opacity="${visible?(active?.97:.51):.09}"/>
+     </g>`;
    }
    wires.innerHTML=html;
-   $('#as-key-note').textContent=many?'关系较多，只画当前成员连接':roster?'点击成员查看详情':'拖动节点 · 方向键微调';
+   if(selectedEdge&&!edgeMap.has(selectedEdge))clearEdge();
+   if(focus)edgeFocus(focus);
+   $('#as-key-note').textContent=many?'关系较多，只画当前成员连接':roster?'点击成员查看详情':'点线查证据 · 拖动节点';
  }
  function gauge(){
    if(members.length!==6)return '';
@@ -214,7 +313,8 @@ window.ASTopology=ctx=>{
  function render(data,agentId){
    snapshot=data.snapshot;
    const nextProject=data.project||'',changed=project!==nextProject;
-   if(changed){project=nextProject;cacheKey='as-layout-v1-'+hash(project);picked='';$('#as-query').value='';$('#as-layer').value='all';lastKey='';roster=window.innerWidth<620;}
+   if(changed||agentId)clearEdge();
+   if(changed){wires.replaceChildren();project=nextProject;cacheKey='as-layout-v1-'+hash(project);picked='';$('#as-query').value='';$('#as-layer').value='all';lastKey='';roster=window.innerWidth<620;}
    members=snapshot.agents;memberMap=new Map(members.map(a=>[a.id,a]));
    terminalJobs=new Map();
    for(const t of snapshot.tasks){
@@ -244,11 +344,57 @@ window.ASTopology=ctx=>{
    const p=positions.get(node.dataset.agentId);if(!p)return;
    p[0]+=dx;p[1]+=dy;positionNode(node);draw();
  }
+ // A wide, continuous hit stroke makes dotted/dashed lines equally selectable.
+ // Where strokes overlap, use the nearest curve rather than SVG paint order.
+ const samples=new WeakMap();
+ function lineAt(e){
+   const target=e.target.closest('.as-edge[role="button"]');
+   if(!target)return null;
+   const hits=document.elementsFromPoint(e.clientX,e.clientY).filter(p=>p.classList.contains('as-edge-hit'));
+   if(hits.length<2)return target;
+   const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(wires.getScreenCTM().inverse());
+   let best=Infinity,chosen=target;
+   for(const p of hits){
+     if(!samples.has(p)){
+       const length=p.getTotalLength(),count=Math.min(500,Math.max(1,Math.ceil(length/6)));
+       samples.set(p,Array.from({length:count+1},(_,i)=>p.getPointAtLength(i*length/count)));
+     }
+     const pts=samples.get(p);
+     for(let i=1;i<pts.length;i++){
+       const a=pts[i-1],b=pts[i],dx=b.x-a.x,dy=b.y-a.y,x=point.x-a.x,y=point.y-a.y;
+       const t=Math.max(0,Math.min(1,(dx*x+dy*y)/(dx*dx+dy*dy||1)));
+       const dist=(x-t*dx)**2+(y-t*dy)**2;
+       if(dist<best){best=dist;chosen=p.parentNode;}
+     }
+   }
+   return chosen;
+ }
+ let hovered=null;
+ function hover(el){
+   if(el===hovered)return;
+   hovered?.classList.remove('as-edge-hover');hovered=el;el?.classList.add('as-edge-hover');
+ }
+ wires.onpointermove=e=>{if(!drag)hover(lineAt(e));};
+ wires.onpointerleave=()=>hover(null);
+ wires.onkeydown=e=>{
+   const edge=e.target.closest('.as-edge[role="button"]');if(!edge)return;
+   if(e.key==='Escape'&&selectedEdge){e.preventDefault();clearEdge();return;}
+   if(e.key!=='Enter'&&e.key!==' ')return;
+   e.preventDefault();
+   if(!e.repeat)chooseEdge(edge.dataset.edgeKey);
+ };
+ wires.onclick=e=>{
+   const edge=e.target.closest('.as-edge[role="button"]');
+   // Assistive technology can dispatch a click without a pointer gesture.
+   if(edge&&e.detail===0)chooseEdge(edge.dataset.edgeKey);
+ };
  canvas.onpointerdown=e=>{
    if(e.button!==0||!e.isPrimary||e.target.closest('#as-viewport'))return;
    const node=e.target.closest('[data-agent-id]');if(node?.disabled)return;
-   drag={node,x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};ignoreClick=false;
-   if(node){node.focus({preventScroll:true});selectMember(node.dataset.agentId);}
+   const edge=lineAt(e);
+   drag={node,edge,x:e.clientX,y:e.clientY,id:e.pointerId,moved:false,started:e.timeStamp,data:getData()};
+   ignoreClick=false;
+   if(node){clearEdge();node.focus({preventScroll:true});selectMember(node.dataset.agentId);}
    canvas.setPointerCapture(e.pointerId);
  };
  canvas.onpointermove=e=>{
@@ -263,7 +409,14 @@ window.ASTopology=ctx=>{
    if(drag?.id!==e.pointerId)return;
    if(drag.moved&&drag.node)savePositions();
    if(!drag.moved&&drag.node&&innerWidth<850)side.scrollIntoView({block:'start'});
-   ignoreClick=drag.moved;drag=null;canvas.classList.remove('moving');
+   // Some browsers retarget a captured click to the SVG root or a neighbouring
+   // line. Resolve a short tap at both ends, never a drag/cancel/long press.
+   const {edge,x,y,moved,started,data}=drag;
+   ignoreClick=moved;drag=null;canvas.classList.remove('moving');
+   if(!edge||moved||e.type!=='pointerup'||getData()!==data||e.timeStamp-started>600||
+      Math.hypot(e.clientX-x,e.clientY-y)>=3)return;
+   const target=document.elementFromPoint(e.clientX,e.clientY);
+   if(target&&lineAt({target,clientX:e.clientX,clientY:e.clientY})===edge)chooseEdge(edge.dataset.edgeKey);
  }
  canvas.onpointerup=end;canvas.onpointercancel=end;canvas.onlostpointercapture=end;
  canvas.addEventListener('wheel',e=>{
@@ -276,7 +429,7 @@ window.ASTopology=ctx=>{
  };
  root.onclick=e=>{
    const el=e.target.closest('[data-agent-id]'),jump=e.target.closest('[data-jump]');
-   if(el&&(!ignoreClick||e.detail===0||roster)){selectMember(el.dataset.agentId);if(innerWidth<850)side.scrollIntoView({block:'start'});}
+   if(el&&(!ignoreClick||e.detail===0||roster)){clearEdge();selectMember(el.dataset.agentId);if(innerWidth<850)side.scrollIntoView({block:'start'});}
    ignoreClick=false;
    if(jump)show(jump.dataset.jump,picked);
  };
@@ -284,6 +437,11 @@ window.ASTopology=ctx=>{
  $('#list-view').onclick=()=>mode(true);$('#graph-view').onclick=()=>mode(false);
  $('#fit').onclick=fit;$('#zoom-in').onclick=()=>zoom(1.2);$('#zoom-out').onclick=()=>zoom(1/1.2);
  $('#reset-layout').onclick=()=>{try{localStorage.removeItem(cacheKey);}catch{}place();for(const n of nodes.querySelectorAll('[data-agent-id]'))positionNode(n);draw();fit();notify('已还原此项目的节点布局。');};
- new ResizeObserver(()=>{if(!root.hidden&&!canvas.hidden&&!drag)fit();}).observe(canvas);
+ // Returning from the timeline is not a resize. Preserve a deliberate pan/zoom.
+ new ResizeObserver(()=>{
+   if(root.hidden||canvas.hidden||drag)return;
+   const {width,height}=canvas.getBoundingClientRect();
+   if(fitPending||width!==fittedWidth||height!==fittedHeight)fit();
+ }).observe(canvas);
  return {render,dragging:()=>!!drag};
 };

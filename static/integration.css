@@ -1,0 +1,24 @@
+/* The original graph keeps the full width of its column. Only the right rail
+   changes content. Short screens scroll the rail independently of the map. */
+#as-rail{display:flex;flex-direction:column;gap:var(--gap);min-width:0;min-height:0;height:var(--top-height)}
+#as-rail #as-detail{flex:1 1 auto;height:auto;min-height:0}
+#as-rail #waiting-panel{flex:0 0 auto;min-width:0}
+#as-rail #edgeInspector:not([hidden]){flex:1 1 auto;min-height:0;max-height:100%}
+#as-rail #edgeInspector:not([hidden])~*{display:none}
+#as-rail #waiting-panel:empty{display:none}
+#ast-proof:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:9px 13px;margin:0 0 12px;border:1px solid #285757;background:#102b34;border-radius:10px;
+  color:#a6eee5;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#ast-proof .ast-btn{flex-shrink:0;min-height:29px;padding-block:4px}
+#ast-feed .ast-event[aria-current=true]{background:#13333e;color:#e5fffb;box-shadow:inset 3px 0 var(--at-cyan);scroll-margin-block:12px 112px}
+#ast-feed .ast-event[aria-current=true] time,#ast-feed .ast-event[aria-current=true] b{color:var(--at-cyan)}
+#ast-feed .ast-event[aria-current=true]:focus-visible{outline-offset:-3px}
+@media(max-width:930px){
+ #as-rail{height:auto}
+ #as-rail #as-detail{min-height:200px}
+ #as-rail #edgeInspector:not([hidden]){height:auto;max-height:none}
+ #ast-feed .ast-event[aria-current=true]{scroll-margin-block-end:170px}
+}
+@media(max-width:520px){
+ #ast-proof:not([hidden]){align-items:start;flex-direction:column;gap:6px}
+}
